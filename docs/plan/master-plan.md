@@ -1,6 +1,18 @@
 # Sibyl Master Execution Plan
 
+> **Status: `v0.1 Hypothesis` (Pre-Literature-Calibration)**  
+> This engineering sequence is an initial working hypothesis. Before heavy feature implementation begins, **Gate 1** (deep reading of core literature) will revise this plan to `v0.2`, and **Gate 2** (proposal defense feedback + `sqlite-vec` feasibility spike) will lock the implementation baseline `v1.0`.
+
 > **Owner Deliverable**: This plan is the checklist every implementation PR follows box by box. No application source code is implemented during planning.
+
+## Research-to-Engineering Decision Gates
+
+| Gate | Target Window | Trigger & Review Scope | Plan Revision Rule |
+| --- | --- | --- | --- |
+| **Gate 1** | Dec 2026 (Post-Reading) | Deep-read core papers (intrinsic memory, governed collaborative memory, dynamic ACL, diagnostic benchmarks) | Upgrade `v0.1` → `v0.2`: adjust FSM, baselines, or retrieval scope based on verified literature gaps |
+| **Gate 2** | Late Dec 2026 (Proposal Defense) | Thesis proposal review + `sqlite-vec` Node compatibility spike | Lock `v1.0` implementation baseline and incorporate reviewer feedback |
+| **Gate 3** | Early Mar 2027 (Midterm Check) | Core local-first hub + MCP + minimal local client working E2E | Freeze feature scope; prioritize evaluation harness and stability |
+| **Gate 4** | Early Apr 2027 (Eval Audit) | Two-track benchmarks, scaling/poisoning stress curves, negative results | Freeze numbers and figures; assemble thesis & extension report artifacts |
 
 ## What Changes
 

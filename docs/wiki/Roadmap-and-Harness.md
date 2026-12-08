@@ -1,6 +1,15 @@
 # Roadmap and Harness
 
+> **Status: `v0.1 Hypothesis` (Pre-Literature-Calibration)** — Subject to revision at **Gate 1** (deep literature calibration → `v0.2`) and **Gate 2** (proposal review → `v1.0`) before locking feature implementation.
+
 All engineering work is sequenced in [`docs/plan/master-plan.md`](../plan/master-plan.md) and governed by [`AGENTS.md`](../../AGENTS.md).
+
+## Research-to-Engineering Decision Gates
+
+- **Gate 1 (Literature Calibration → `v0.2`)**: Deep-read core memory & governance papers to confirm novelty, adjust FSM rules, and calibrate baselines.
+- **Gate 2 (Proposal Baseline → `v1.0`)**: Incorporate proposal review feedback and settle the `sqlite-vec` runtime spike before launching full PR implementation.
+- **Gate 3 (Midterm Scope Freeze)**: Lock feature scope after core Local-First + MCP + local client E2E works.
+- **Gate 4 (Evaluation Audit)**: Finalize diagnostic probes, asymmetric-info tasks, stress curves, and error analysis.
 
 ## Execution Order (`PR-00` .. `PR-07`)
 

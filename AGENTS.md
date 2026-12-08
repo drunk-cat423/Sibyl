@@ -25,6 +25,7 @@ This file defines the non-negotiable architectural invariants, development rules
 
 ## 3. pstack Execution Contract
 
+- **Plan Version Gate**: [`docs/plan/master-plan.md`](docs/plan/master-plan.md) is currently **`v0.1 Hypothesis (Pre-Literature-Calibration)`**. Until revised after literature calibration (**Gate 1 → `v0.2`**) and proposal review (**Gate 2 → `v1.0`**) or explicitly overridden by the owner, do not implement feature PRs beyond small feasibility spikes.
 - **Master Plan Source of Truth**: [`docs/plan/master-plan.md`](docs/plan/master-plan.md) governs PR ordering (`PR-00` through `PR-07`), dependencies, and acceptance evidence. Do not implement unsequenced features ahead of their prerequisite PRs.
 - **Governing Engineering Principles**:
   1. *Separate Before Serializing Shared State*: Isolate per-agent private SQLite state first; serialize only workspace institutional writes through the Hub gate.
