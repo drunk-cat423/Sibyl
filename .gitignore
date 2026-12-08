@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+.turbo/
+.env
+.env.*
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+local-notes/
+.DS_Store
+Thumbs.db
+.agents/local/
