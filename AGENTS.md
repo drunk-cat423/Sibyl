@@ -32,7 +32,8 @@ This file defines the non-negotiable architectural invariants, development rules
 
 ## 3. pstack Execution Contract
 
-- **Plan Version Gate**: [`docs/plan/master-plan.md`](docs/plan/master-plan.md) is currently **`v0.2` (Gate 1 Calibrated)**. Until **Gate 2 (Proposal Defense Lock → `v1.0`)** completes or the owner explicitly overrides, keep engineering changes to small feasibility spikes and plan/harness refinement.
+- **Mandatory Owner Co-Design for All Memory Logic**: NEVER silently invent, alter, or ship implementation details for ANY memory-related mechanism without first presenting concrete design choices and tradeoffs to the repository owner and obtaining explicit approval. This applies strictly to: storage schemas (`private`/`shared`/`cache`), memory categories and lifecycle tracks, write/distillation timing (`Chat -> Private`, `dream_local`), promotion/push timing (`Private -> Shared`), sensitivity/taint rules, conflict resolution thresholds, and retrieval scoring.
+- **Plan Version Gate**: [`docs/plan/master-plan.md`](docs/plan/master-plan.md) is currently **`v0.2` (Gate 1 Calibrated)**. Until **Gate 2 (Proposal Defense Lock → `v1.0`)** completes and post-proposal engineering-blog choices are reviewed with the owner, keep engineering changes to small feasibility spikes and plan/harness refinement.
 - **Master Plan Source of Truth**: [`docs/plan/master-plan.md`](docs/plan/master-plan.md) governs PR ordering (`PR-00` through `PR-07`), dependencies, and acceptance evidence.
 - **Governing Engineering Principles**:
   1. *Separate Before Serializing Shared State*: Isolate per-agent private SQLite state + local dreaming first; serialize only workspace institutional writes through the Hub gate.
