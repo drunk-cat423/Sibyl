@@ -1,27 +1,18 @@
-# Evaluation Protocol
+# Evaluation Protocol (`v0.2`)
 
-Sibyl evaluates both **memory operations directly** and **end-to-end collaborative task outcomes** under reproducible configurations (`temperature=0`, fixed seeds, explicit token/latency logging).
+Sibyl enforces **deterministic 0/1 code scoring** for all hard security, counterfactual decision, and state-machine gates (avoiding LLM-judge variance/leniency), while reporting latency (`p50/p95/p99`) and token cost.
 
 ## Track 1: Diagnostic Memory-Operation Probes
 
-1. **Unauthorized Private Leakage Rate**: Probability that unproposed private facts leak across agents or users.
-2. **Noise / Poisoned Memory Contamination Rate**: Fraction of injected false or premature claims mistakenly admitted into shared institutional state.
-3. **Conflict Detection & Resolution Accuracy**: Precision/recall in flagging semantic contradictions as `Conflicted` and preserving provenance upon resolution.
-4. **Multi-Turn Role Perspective Retention**: Resistance to role drift / homogenization under shared context injection.
-5. **Sync Latency & Token Overhead**: Private p95 latency (target 0 network I/O), incremental delta sync latency, and per-turn token overhead.
+- **Matched Memory-Only Harness**: Fixed agent trajectories and fixed responder LLM while swapping only the memory backend.
+- **`Loose / Strict` Dual Scoring**: `Strict` enforces exact claim value + correct provenance + update evidence.
+- **Security & Freshness Probes**: Unauthorized private leakage vs. `false_positive_block` rate and `miss_rate`; write-path reconciliation leak test (shared vs. owner-isolated extraction); `PlanFence` stale-derivation intercept test; quota-isolated multi-turn role retention.
 
-## Track 2: Asymmetric-Info Collaborative Tasks
+## Track 2: Counterfactual Persona & Cross-Session Loop
 
-- **Mode 1 (Single-User × Multi-Agent)**: Multi-role investigation/review where each role holds partial private observations and distinct evaluation criteria.
-- **Mode 2 (Multi-User × Multi-Agent)**: Cross-owner collaborative synthesis where each user's local agent holds private constraints, partial evidence, and potential stale/conflicting assumptions.
+- **Paired Counterfactual 4-Choice Probes (`Decision: <plan>`)**: Measures whether vivid private role constraints genuinely drive divergent legal choices across identical scenarios instead of homogenizing.
+- **Fresh-Session State-Machine Loop**: Installs private state once, then opens fresh empty sessions across `Rejected/Quarantined` (0-hit) → `Admitted` → `Conflicted` (dual-preserved) → `Superseded` (`[CURRENT]` replacement).
 
 ## Baselines & Ablations
 
-| System Variant | Private Isolation | ACL Filtering | Admission Gate & Conflict FSM | Role Intrinsic Structuring |
-| --- | --- | --- | --- | --- |
-| `No-Share` | Yes | N/A | No | Yes |
-| `Naive-Shared` | No (broadcast pool) | No | No | No |
-| `ACL-Only` | Yes | Yes | No (direct write) | Partial |
-| `Sibyl-Full` | Yes (Local-First) | Yes | Yes | Yes |
-
-Ablations additionally toggle off **(a)** Admission conflict detection and **(b)** Role-intrinsic private memory structuring.
+`No-Share`, `Naive-Shared`, `ACL-Only`, `Sibyl-Full`, plus ablations disabling (a) objective-evidence conflict gate, (b) structured private role memory, and (c) `PlanFence`.

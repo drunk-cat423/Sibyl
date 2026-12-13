@@ -1,19 +1,15 @@
-# Sibyl Architecture Overview
+# Sibyl Architecture Overview (`v0.2`)
 
 ## 1. Two-Shape Design Comparison
 
-Before committing to a storage and runtime shape, two candidate architectures were evaluated against Sibyl's core invariants (**Client-Only Agents**, **Autonomy**, **Private Memory**, and **Identity Re-identifiability**):
-
 | Dimension | Shape 1: Central Server DB (Logical Isolation) | Shape 2 (Chosen): Local-First Split Storage (Topology 2) |
 | --- | --- | --- |
-| **Private Memory Location** | Central server (`agent_id` column / per-agent DB on server) | Owner's local machine (`private_<agent_id>.sqlite`) |
-| **Agent Execution** | Often tempted to host bots server-side | Strictly on owner's machine (external MCP bot or local client) |
-| **Privacy Guarantee** | Logical ACL only; server operator sees all private data | Physical + logical isolation; private memory never leaves owner's disk |
-| **Private Read/Write Latency** | 1 network round-trip per memory access | **0 network hops** (local SQLite WAL, offline-capable) |
-| **Multi-User vs. Single-User** | Requires separate multi-tenant hosting story | Isomorphic: `localhost` Hub for single-user, shared host Hub for multi-user |
+| **Private Memory & Dreaming Location** | Central server (`agent_id` column / shared extractor) | Owner's local machine (`private_<agent_id>.sqlite` + `dream_local`) |
+| **Write-Path Leakage Risk** | Shared extraction reconciliation leaks private facts across owners | Physical owner isolation prevents cross-owner extractor mixing |
+| **Agent Execution** | Often tempted to host bots/watchdogs server-side | Strictly on owner's machine; Hub runs **0 LLM loops** |
+| **Private Read/Write Latency** | 1 network round-trip per memory access | **0 network hops** (local `node:sqlite` + `sqlite-vec`) |
+| **Single-User vs. Multi-User** | Requires separate multi-tenant story | Isomorphic: `localhost` Hub vs. shared host Hub |
 | **State Ownership** | Central DB owns both private & shared state | **Single owner per state piece**: Agent owns private DB; Hub owns shared DB |
-
-**Decision**: Adopt **Shape 2 (Topology 2)**. It enforces *Separate Before Serializing Shared State* structurally—agents never contend on or expose private state, and shared institutional state is serialized solely through the Hub's governed proposal pipeline.
 
 ---
 
@@ -21,133 +17,120 @@ Before committing to a storage and runtime shape, two candidate architectures we
 
 ```mermaid
 flowchart LR
-  subgraph OwnerA["User A Local Machine"]
-    AgentA["External Local Agent or Local Client Runtime (A)"]
-    MCPA["sibyl-local-mcp (A)"]
-    PrivA["private_agentA.sqlite + vec"]
-    CacheA["shared_cache_A.sqlite (RO)"]
-    AgentA -->|"stdio MCP / TS SDK"| MCPA
-    MCPA -->|"0-hop R/W"| PrivA
-    MCPA -->|"0-hop RO query"| CacheA
+  subgraph OwnerA["User A Local Machine (Physical Isolation)"]
+    AgentA["Local Agent A (External or Local Client)"]
+    KernelA["Single Local Storage Kernel + 4 Sub-MCPs (vault / sync / propose / govern)"]
+    PrivA["private_agentA.sqlite + vec0 + dream_local"]
+    CacheA["shared_cache_A.sqlite (Delta RO + PlanFence)"]
+    AgentA -->|"stdio MCP / TS SDK (de-branded)"| KernelA
+    KernelA -->|"0-hop R/W"| PrivA
+    KernelA -->|"0-hop RO + WHERE pre-filter"| CacheA
   end
 
-  subgraph OwnerB["User B Local Machine"]
-    AgentB["External Local Agent or Local Client Runtime (B)"]
-    MCPB["sibyl-local-mcp (B)"]
-    PrivB["private_agentB.sqlite + vec"]
-    CacheB["shared_cache_B.sqlite (RO)"]
-    AgentB -->|"stdio MCP / TS SDK"| MCPB
-    MCPB -->|"0-hop R/W"| PrivB
-    MCPB -->|"0-hop RO query"| CacheB
+  subgraph OwnerB["User B Local Machine (Physical Isolation)"]
+    AgentB["Local Agent B"]
+    KernelB["Local Storage Kernel + Sub-MCPs"]
+    PrivB["private_agentB.sqlite + vec0"]
+    CacheB["shared_cache_B.sqlite (Delta RO + PlanFence)"]
+    AgentB --> KernelB
+    KernelB --> PrivB
+    KernelB --> CacheB
   end
 
-  subgraph Hub["Sibyl Shared Hub (localhost or Shared Server)"]
-    API["Governance REST + SSE API"]
-    Gate["Admission Gate & Conflict FSM"]
-    SharedDB["shared_workspace.sqlite + vec"]
-    AuditUI["Read-Only Governance Audit View (Optional)"]
+  subgraph Hub["Sibyl Shared Hub (0 LLM Loops, 0 Private DB)"]
+    API["Gateway (Inject Verified Identity) + REST/SSE"]
+    Gate["Write-Before-Admit Gate (base_seq micro-screen + Evidence)"]
+    SharedDB["shared_workspace.sqlite (3 Tracks + L0/L1/Archive + Delta Log)"]
+    Watchdog["Deterministic Timeout Watchdog (0 LLM)"]
     API --> Gate --> SharedDB
-    SharedDB --> AuditUI
+    Watchdog -->|"conflict.stalled SSE"| API
   end
 
-  MCPA -->|"HTTPS: propose_shared / resolve_conflict"| API
-  API -->|"SSE / Delta Sync (since_version)"| CacheA
-  MCPB -->|"HTTPS: propose_shared / resolve_conflict"| API
-  API -->|"SSE / Delta Sync (since_version)"| CacheB
+  KernelA -->|"HTTPS: propose / resolve"| API
+  API -->|"Ordered Delta Events (seq)"| CacheA
+  KernelB -->|"HTTPS: propose / resolve"| API
+  API -->|"Ordered Delta Events (seq)"| CacheB
 ```
-
-**Hard Boundary**: `Hub` contains **no LLM inference loop** and **no private memory table**. All agent reasoning, prompt construction, and private memory curation occur inside `OwnerA` / `OwnerB`.
 
 ---
 
-## 3. Unified Entity Model & Core Data Shapes
+## 3. Two-Stage Memory Formation & Promotion Timing
 
-A single entity hierarchy—`User -> Agent -> Workspace`—supports both personal multi-agent studios (one user, N local agents, Hub on `localhost`) and cross-user collaboration (M users, each running local agents connected to one Hub):
+Sibyl decouples **Chat Transcript ≠ Private Memory ≠ Shared Institutional Memory**:
+
+### Stage 1: Transcript → `private_<agent_id>.sqlite`
+- **Admission Whitelist (4 high-signal kinds only)**: `role_note` (role rules/preferences), `observation` (sourced facts), `hypothesis` (multi-turn plan drafts with optional `derived_from`), `lesson` (verified pitfalls). Raw conversation turns never dump verbatim into `private.sqlite`.
+- **Dual Timing**:
+  1. **On-demand incremental `write_private`** during a task when one of the 4 kinds emerges (forbids per-turn full-JSON rewrites).
+  2. **Background async `dream_local`** triggered strictly on coarse boundaries (task/session end, 15–30 min idle, N new raw turns, or explicit user trigger) to deduplicate and consolidate locally.
+
+### Stage 2: `private_<agent_id>.sqlite` → `shared_<workspace_id>.sqlite`
+- **Impact Criterion**: Promote only claims that change how peer agents/users act (consensus, decisions, rules, task handoffs).
+- **3 Discrete Timings**: (1) Milestone `propose_shared` call, (2) lightweight end-of-`dream_local` screener emitting 0–2 team-level candidates, or (3) explicit user publish / Custodian declassification approval.
+- **Anti-Stall Narrow `local_only` & Policy Presets**:
+  - ~95% of workspace notes default to `private_normal` and pass `propose_shared` with **0 blocking popups**.
+  - `local_only` (~5%) attaches structurally by source (configured sensitive directories, user-pinned lock, or ultra-narrow secret/path regex—never whole-conversation taint propagation).
+  - Hitting `local_only` or high-risk rule overrides triggers Bell-LaPadula `No Write Down`: `sibyl-propose` returns `{ status: "awaiting_custodian", proposalId }` asynchronously without stalling the agent loop. Derived summaries inherit the lowest sensitivity/trust label of their sources.
+  - Workspace policies: `relaxed` (single-user default), `standard` (multi-user default), `strict` (high-sensitivity / eval control).
+
+---
+
+## 4. Shared Store Orthogonal Axes & Core Data Shapes
+
+Inside `shared_<workspace_id>.sqlite`, records sit on two orthogonal axes:
+1. **3 Lifecycle Tracks**:
+   - `institutional`: Long-lived consensus/rules/decisions; passes full Write Gate; conflicts dual-preserved; compiled into L1.
+   - `handoff`: Short-lived coordination progress with TTL; passes lightweight ACL/redaction only; excluded from L1 institutional directory.
+   - `archive`: Cold read-only storage for `Superseded`, `Rejected`, and expired `handoff` records; removed from hot vector search while keeping full provenance.
+2. **L0 / L1 Hot-Cold Split**:
+   - **L0**: 100% lossless Markdown/semi-structured atomic entries + minimal metadata (`supersede-not-erase`, no rigid RDF triples).
+   - **L1**: Recomputable 1-page directory compiled asynchronously from active `institutional` items into **4 fixed drift-free sections** (`consensus`, `decision`, `rule`, `open_question` exposing `Conflicted`/`Quarantined` with `[mem_id]` drill-down pointers).
 
 ```ts
-// Branded domain identifiers (packages/protocol)
-export type UserId = string & { readonly __brand: "UserId" };
-export type AgentId = string & { readonly __brand: "AgentId" };
-export type WorkspaceId = string & { readonly __brand: "WorkspaceId" };
-export type MemoryId = string & { readonly __brand: "MemoryId" };
-export type ProposalId = string & { readonly __brand: "ProposalId" };
-export type ConflictId = string & { readonly __brand: "ConflictId" };
+export type SensitivityLevel = "private_normal" | "local_only";
+export type SharedTrack = "institutional" | "handoff" | "archive";
+export type L1Section = "consensus" | "decision" | "rule" | "open_question";
+export type EvidenceTier = "human_decision" | "tool_verified" | "static_doc" | "bare_claim";
+export type WorkspacePolicy = "relaxed" | "standard" | "strict";
 
-export interface AgentIdentity {
-  readonly agentId: AgentId;
-  readonly ownerUserId: UserId;
-  readonly displayName: string;
-  readonly roleManifest: string;
-  readonly publicKeyOrTokenHash: string;
-  readonly createdAt: string;
+export interface DerivedFromRef {
+  readonly sharedId: MemoryId;
+  readonly seqVersion: number;
 }
 
-// Lives ONLY in private_<agentId>.sqlite on the owner's machine
 export interface PrivateMemoryEntry {
   readonly id: MemoryId;
   readonly agentId: AgentId;
-  readonly kind: "observation" | "hypothesis" | "role_note" | "draft";
-  readonly content: string;
-  readonly embedding?: Float32Array;
-  readonly rolePerspectiveTag: string;
-  readonly createdAt: string;
+  readonly kind: "role_note" | "observation" | "hypothesis" | "lesson";
+  readonly sensitivity: SensitivityLevel;
+  readonly contentMarkdown: string;
+  readonly derivedFrom?: readonly DerivedFromRef[];
+  readonly sourceIds?: readonly MemoryId[];
   readonly updatedAt: string;
 }
 
-// Lives in shared_<workspaceId>.sqlite on Hub (and mirrored RO in shared_cache.sqlite)
-export type SharedMemoryStatus = "Admitted" | "Conflicted" | "Superseded" | "Archived";
-
-export interface ProvenanceEdge {
-  readonly sourceAgentId: AgentId;
-  readonly sourceProposalId: ProposalId;
-  readonly parentMemoryIds: readonly MemoryId[];
-  readonly evidenceSummary?: string;
-  readonly timestamp: string;
-}
-
-export interface AccessPolicy {
-  readonly workspaceId: WorkspaceId;
-  readonly readScope: "workspace_all" | readonly AgentId[];
-  readonly writeScope: "proposer_and_moderators" | readonly AgentId[];
-}
-
-export interface SharedMemoryEntry {
-  readonly id: MemoryId;
-  readonly workspaceId: WorkspaceId;
-  readonly version: number; // monotonic workspace version cursor for incremental sync
-  readonly status: SharedMemoryStatus;
-  readonly claim: string;
-  readonly confidence: number;
-  readonly provenance: readonly ProvenanceEdge[];
-  readonly acl: AccessPolicy;
-  readonly updatedAt: string;
+export interface SharedDeltaEvent {
+  readonly seq: number;
+  readonly op: "INSERT" | "SUPERSEDE" | "CONFLICT" | "ARCHIVE";
+  readonly targetId: MemoryId;
+  readonly entry?: SharedMemoryEntry;
+  readonly supersededBy?: MemoryId;
 }
 ```
 
 ---
 
-## 4. Transport & Protocol Surface
+## 5. Modular Sub-MCP Architecture & Hub Endpoints
 
-### Local MCP Tools (`packages/local-mcp`)
+Locally, **one lightweight storage kernel/daemon** owns the SQLite WAL connections (preventing `SQLITE_BUSY` across concurrent tools) and exposes **4 composable sub-MCPs**:
+- `sibyl-vault` (offline): `memory_read_private`, `memory_write_private`, `memory_dream_local`, `memory_pin_local_only`
+- `sibyl-sync` (shared RO + freshness): `memory_read_l1_index`, `memory_query_shared`, `memory_check_plan_fence`, `memory_sync_status`
+- `sibyl-propose` (write path): `memory_propose_shared`, `memory_propose_handoff`, `memory_request_declassify`
+- `sibyl-govern` (arbitration): `memory_list_conflicts`, `memory_submit_evidence`, `memory_resolve_conflict`
 
-Exposed to any local agent over stdio MCP (`@modelcontextprotocol/sdk`):
-
-- `memory_read_private(query, topK?, kinds?)` — Zero-hop semantic + metadata query against `private_<agent_id>.sqlite`.
-- `memory_write_private(kind, content, rolePerspectiveTag?)` — Zero-hop write/update to `private_<agent_id>.sqlite`.
-- `memory_query_shared(workspaceId, query, topK?, includeConflicted?)` — Identity- and ACL-filtered search over local `shared_cache.sqlite` (with optional sync check).
-- `memory_propose_shared(workspaceId, claim, evidenceSummary?, parentMemoryIds?, idempotencyKey)` — Submits a candidate claim from local context to the Hub Admission Gate (never leaks unproposed private entries).
-- `memory_list_conflicts(workspaceId)` — Lists open conflicts relevant to the agent's ACL scope.
-- `memory_resolve_conflict(conflictId, resolutionStrategy, rationale, mergedClaim?)` — Submits a signed resolution vote or synthesis back to the Hub.
-- `memory_sync_status(workspaceId)` — Reports local cursor version, Hub reachability, and pending outbound proposals.
-
-### Hub HTTP / SSE Endpoints (`packages/hub-server`)
-
-Every mutating or scoped request requires a signed Agent Identity Token bound to `(userId, agentId)`:
-
-- `POST /v1/workspaces` — Create workspace and governance policy (auto-admit vs. quorum/moderator gate).
-- `POST /v1/agents/register` — Register an agent's `AgentIdentity` and workspace membership/ACL.
-- `POST /v1/proposals` — Submit a `MemoryProposal` (idempotent on `(agentId, idempotencyKey)`).
-- `GET /v1/shared/delta?workspaceId=...&sinceVersion=...` — Incremental pull of admitted/conflicted/superseded entries filtered by caller ACL.
-- `GET /v1/conflicts?workspaceId=...` — Fetch open `ConflictRecord` objects with full claim lineage.
-- `POST /v1/conflicts/:id/resolve` — Record an authorized conflict resolution transition.
-- `GET /v1/events?workspaceId=...` — SSE stream notifying local clients/MCP proxies of new versions and conflicts.
+Hub REST + SSE endpoints (`packages/hub-server`, gateway injects verified identity & `StorageAdapter` enforces `WHERE` ACLs):
+- `POST /v1/workspaces`, `POST /v1/agents/register`
+- `POST /v1/proposals`
+- `GET /v1/shared/delta?workspaceId=...&sinceSeq=...`
+- `GET /v1/conflicts?workspaceId=...`, `POST /v1/conflicts/:id/resolve`
+- `GET /v1/events?workspaceId=...` (SSE for deltas + deterministic `conflict.stalled` alerts)

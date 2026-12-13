@@ -1,28 +1,19 @@
-# Sibyl Wiki
+# Sibyl Wiki (`v0.2`)
 
-Welcome to the **Sibyl** engineering and research wiki.
+Welcome to the **Sibyl** engineering and research wiki (`v0.2` — Gate 1 Calibrated).
 
-**Sibyl** is a Local-First Governed Multi-Agent Memory System built in TypeScript (`pnpm` Monorepo) with SQLite + vector search (`sqlite-vec`), MCP (`@modelcontextprotocol/sdk`), and a strictly local client product.
+Think of **Sibyl** as **Git + GitHub Pull Requests for Multi-Agent Memory**: every agent works locally in its own private SQLite vault (`0` network hops), while a lightweight Shared Hub governs team consensus, conflicts, and provenance—**never executing LLM inference loops and never storing private memory**.
 
-## Core Design Pillars
+## Core Design Pillars (`v0.2`)
 
-1. **Client-Only Agents (Zero Server-Hosted Agents)**: Agents execute solely on their owner's local machine—never on a central server.
-2. **Topology 2 (Local-First Split Storage)**:
-   - Private agent memory lives locally in `private_<agent_id>.sqlite` (zero network hops, physical + logical isolation).
-   - Governed institutional memory lives on the Shared Hub in `shared_<workspace_id>.sqlite` (`localhost` for single-user workflows, or a shared server for multi-user collaboration).
-3. **Operational Agent Boundary**: Sibyl models "another agent" via three architectural invariants—**Autonomy**, **Private Memory**, and **Identity Re-identifiability**.
-4. **Governed Admission & Conflict Provenance**: Candidate shared claims pass through an explicit finite state machine; conflicting claims are preserved with full provenance rather than silently overwritten.
+1. **Client-Only Agents & 0-LLM Hub**: Agents run solely on their owner's machine. Even the Hub's timeout Watchdog is purely deterministic SQL + SSE.
+2. **Topology 2 + Write-Path Isolation**: Local `private_<agent_id>.sqlite` + local `dream_local` physically never leave the owner's machine, eliminating cross-owner write-path extraction leaks.
+3. **Two-Stage Timing & Non-Blocking Security**: Whitelist-only private capture + coarse-boundary local dreaming; narrow source-based `local_only` taint checks with async `awaiting_custodian` suspension.
+4. **Non-Triple Governance & Modular Sub-MCPs**: Free-form Markdown + minimal metadata, `base_seq` micro-screening, objective evidence hierarchy, 3 shared lifecycle tracks × L1 4-section index, and 4 composable sub-MCPs (`sibyl-vault`, `sibyl-sync`, `sibyl-propose`, `sibyl-govern`).
 
 ## Wiki Pages
 
-- [Architecture](Architecture.md) — Topology 2 rationale, `User -> Agent -> Workspace` model, and component boundaries.
-- [Governance and Protocol](Governance-and-Protocol.md) — Admission & Conflict FSM, formal invariants, MCP tools, and Hub API.
-- [Evaluation Protocol](Evaluation-Protocol.md) — Diagnostic memory-operation probes, asymmetric-info tasks, baselines, and ablations.
-- [Roadmap and Harness](Roadmap-and-Harness.md) — `PR-00`..`PR-07` execution order, repo harness rules, and verification gates.
-
-## Canonical Repo Docs
-
-- [`AGENTS.md`](../../AGENTS.md)
-- [`docs/plan/master-plan.md`](../plan/master-plan.md)
-- [`docs/architecture/overview.md`](../architecture/overview.md)
-- [`docs/architecture/governance-statechart.md`](../architecture/governance-statechart.md)
+- [Architecture](Architecture.md) — Topology 2, two-stage timing, 3 tracks × L1 4 sections, and sub-MCP modules.
+- [Governance and Protocol](Governance-and-Protocol.md) — `v0.2` FSM, non-triple conflict rules, Delta-Event sync, PlanFence, and Hub API.
+- [Evaluation Protocol](Evaluation-Protocol.md) — Track 1 diagnostic probes (`Loose/Strict`), Track 2 counterfactual persona probes, and 0/1 hard-gate scoring.
+- [Roadmap and Harness](Roadmap-and-Harness.md) — Decision Gates (`Gate 1–4`), `PR-00`..`PR-07`, and `v0.2` harness invariants.

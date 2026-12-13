@@ -1,44 +1,41 @@
 # Sibyl Master Execution Plan
 
-> **Status: `v0.1 Hypothesis` (Pre-Literature-Calibration)**  
-> This engineering sequence is an initial working hypothesis. Before heavy feature implementation begins, **Gate 1** (deep reading of core literature) will revise this plan to `v0.2`, and **Gate 2** (proposal defense feedback + `sqlite-vec` feasibility spike) will lock the implementation baseline `v1.0`.
+> **Status: `v0.2` (Gate 1 Literature-Calibrated)**  
+> Literature calibration (Gate 1) is complete. Before starting `PR-00`, **Gate 2 (Thesis Proposal Defense on Dec 18, 2026)** will absorb reviewer feedback and lock this plan as **`v1.0` (Implementation Baseline)**.  
+> *Pre-Gate-2 Feasibility Spike Settled*: `sqlite-vec 0.1.9` runs natively via Node `v24.15.0` built-in `node:sqlite` (`DatabaseSync` with `allowExtension: true`, zero C++ compilation) and supports `vec0` metadata `WHERE` pre-filtering at sub-millisecond latency (`p95 < 1ms` at 1k × 384-dim).
 
 > **Owner Deliverable**: This plan is the checklist every implementation PR follows box by box. No application source code is implemented during planning.
 
 ## Research-to-Engineering Decision Gates
 
-| Gate | Target Window | Trigger & Review Scope | Plan Revision Rule |
+| Gate | Target Date | Trigger & Review Scope | Plan Revision Rule |
 | --- | --- | --- | --- |
-| **Gate 1** | Dec 2026 (Post-Reading) | Deep-read core papers (intrinsic memory, governed collaborative memory, dynamic ACL, diagnostic benchmarks) | Upgrade `v0.1` → `v0.2`: adjust FSM, baselines, or retrieval scope based on verified literature gaps |
-| **Gate 2** | Late Dec 2026 (Proposal Defense) | Thesis proposal review + `sqlite-vec` Node compatibility spike | Lock `v1.0` implementation baseline and incorporate reviewer feedback |
-| **Gate 3** | Early Mar 2027 (Midterm Check) | Core local-first hub + MCP + minimal local client working E2E | Freeze feature scope; prioritize evaluation harness and stability |
-| **Gate 4** | Early Apr 2027 (Eval Audit) | Two-track benchmarks, scaling/poisoning stress curves, negative results | Freeze numbers and figures; assemble thesis & extension report artifacts |
-
-## What Changes
-
-Sibyl delivers a **Local-First Governed Multi-Agent Memory System** in TypeScript (`pnpm` Monorepo) using SQLite + vector search (`sqlite-vec`), MCP (`@modelcontextprotocol/sdk`), and a strictly local client product (Next.js + Vercel AI SDK / Pi Agent). Every agent runs exclusively on its owner's local machine; the Shared Hub stores only governed workspace institutional memory (`shared_<workspace_id>.sqlite`) and never executes agents or stores private memory.
+| **Gate 1** *(Done)* | Dec 13, 2026 | Deep-read core memory, governance, identity, write-path leak, and freshness literature | Upgraded `v0.1` → `v0.2`: locked non-triple engine, two-stage timing, narrow `local_only`, 4 sub-MCPs, 3 tracks × L1 4 sections, Delta-Event sync + PlanFence, deterministic 0/1 eval |
+| **Gate 2** | Dec 18, 2026 | Thesis proposal defense + `sqlite-vec` runtime verification | Incorporate defense panel feedback and lock `v1.0` implementation baseline |
+| **Gate 3** | Mar 8, 2027 | Core local-first hub + sub-MCPs + minimal local client working E2E | Freeze feature scope; prioritize evaluation harness and stability |
+| **Gate 4** | Apr 10, 2027 | Two-track benchmarks, scaling/poisoning stress curves, negative results | Freeze numbers and figures; assemble thesis & extension report artifacts |
 
 ## PR Landing Order & Dependency Graph
 
 | PR ID | Package / Surface | Depends On | Review-Gated | Summary |
 | --- | --- | --- | --- | --- |
-| `PR-00` | Root + `packages/protocol` | Trunk | Yes | Monorepo scaffold, strict TS, branded domain IDs, Zod boundary contracts, CI gates |
-| `PR-01` | `packages/storage-sqlite` | `PR-00` | No | `sqlite-vec` compatibility prototype, SQLite WAL adapter, separate private & shared schemas |
-| `PR-02` | `packages/memory-core` | `PR-00`, `PR-01` | Yes | Private intrinsic memory, Admission & Conflict FSM, provenance DAG, identity-aware retrieval, TLA+ check |
-| `PR-03` | `packages/hub-server` | `PR-02` | No | Standalone HTTP/SSE Governance Hub (ACL, identity registry, proposal gate, incremental delta stream) |
-| `PR-04` | `packages/local-mcp` | `PR-02`, `PR-03` (contract parallelizable after `PR-02`) | Yes | `sibyl-local-mcp` stdio MCP server + TS SDK, 0-hop private SQLite, incremental `shared_cache.sqlite` |
-| `PR-05` | `apps/local-client` | `PR-03`, `PR-04` | Yes | Local-only Next.js client workspace, local Pi/AI SDK agent runtime, read-only Governance Audit Console |
-| `PR-06` | `packages/eval-harness` | `PR-03`, `PR-04` (parallelizable with `PR-05`) | Yes | 5 diagnostic memory-op probes, 2 asymmetric-info tasks, 4 baselines (`No-Share`, `Naive-Shared`, `ACL-Only`, `Sibyl-Full`) + ablations |
-| `PR-07` | End-to-End & Thesis Pack | `PR-05`, `PR-06` | No | Multi-machine smoke verification, x5/x10 scaling & poisoning curves, reproducibility manifest, thesis diagrams |
+| `PR-00` | Root + `packages/protocol` | Trunk | Yes | Monorepo scaffold, strict TS, branded IDs, sensitivity/track/L1/evidence/policy enums, `derived_from`, Zod contracts |
+| `PR-01` | `packages/storage-sqlite` | `PR-00` | No | `node:sqlite` + `sqlite-vec` WAL adapter, `vec0` metadata `WHERE` pre-filtering, L0/L1/Archive & Delta-Event tables |
+| `PR-02` | `packages/memory-core` | `PR-00`, `PR-01` | Yes | Two-stage write/promotion policy, narrow `local_only` taint, non-triple conflict gate (`base_seq` micro-screen + circuit breaker), PlanFence, host de-branding, TLA+ check |
+| `PR-03` | `packages/hub-server` | `PR-02` | No | Standalone HTTP/SSE Governance Hub, gateway identity injection, `StorageAdapter` ACLs, ordered Delta-Event stream, deterministic 0-LLM Watchdog |
+| `PR-04` | `packages/local-mcp` | `PR-02`, `PR-03` (contract parallelizable after `PR-02`) | Yes | Single local storage kernel + 4 composable sub-MCPs (`sibyl-vault`, `sibyl-sync`, `sibyl-propose`, `sibyl-govern`), background `dream_local`, TS SDK |
+| `PR-05` | `apps/local-client` | `PR-03`, `PR-04` | Yes | Local-only Next.js client (`localhost`), L1/L0 explorer, `awaiting_custodian` declassification queue, `Conflicted` side-by-side resolution, local Pi/AI SDK runner |
+| `PR-06` | `packages/eval-harness` | `PR-03`, `PR-04` (parallelizable with `PR-05`) | Yes | Track 1 Matched Memory-Only Harness (`Loose/Strict`, leakage vs. false-positive block, PlanFence) + Track 2 counterfactual persona probes + deterministic 0/1 hard-gate scoring |
+| `PR-07` | End-to-End & Thesis Pack | `PR-05`, `PR-06` | No | Two-owner cross-machine simulation, x5/x10 scaling & poisoning stress curves, reproducibility manifest, thesis diagrams & pseudocode |
 
 ```mermaid
 flowchart LR
-  Trunk["Trunk (Harness + Plan)"] --> PR00["PR-00: Monorepo + protocol"]
+  Trunk["Trunk (v0.2 Harness + Plan)"] --> PR00["PR-00: Monorepo + protocol"]
   PR00 --> PR01["PR-01: storage-sqlite"]
   PR00 --> PR02["PR-02: memory-core + TLA+"]
   PR01 --> PR02
-  PR02 --> PR03["PR-03: hub-server"]
-  PR02 --> PR04["PR-04: local-mcp + SDK"]
+  PR02 --> PR03["PR-03: hub-server + 0-LLM Watchdog"]
+  PR02 --> PR04["PR-04: local kernel + 4 sub-MCPs"]
   PR03 --> PR04
   PR03 --> PR05["PR-05: apps/local-client"]
   PR04 --> PR05
@@ -58,59 +55,63 @@ flowchart LR
 
 - [ ] **Depends on**: Trunk (`AGENTS.md`, `docs/plan/master-plan.md`)
 - [ ] **Files / packages touched**: `package.json`, `pnpm-workspace.yaml`, `tsconfig.base.json`, `packages/protocol/**`, `.github/workflows/ci.yml`
-- [ ] **One change built**: Initialize the `pnpm` workspace with strict TypeScript config and `packages/protocol` defining branded IDs (`UserId`, `AgentId`, `WorkspaceId`, `MemoryId`, `ProposalId`, `ConflictId`), discriminated-union governance states, Zod boundary schemas, and workspace scripts (`typecheck`, `lint`, `test`).
-- [ ] **Observable result**: Any package can import validated domain types and boundary parsers from `@sibyl/protocol`; illegal ID mixing fails `tsc --noEmit`.
-- [ ] **Verification — Unit**: Schema round-trip tests pass for valid and malformed payloads, rejecting unbranded/invalid IDs and missing provenance fields (`pnpm --filter @sibyl/protocol test`).
-- [ ] **Verification — Live**: Run a sample script parsing a mocked multi-user proposal JSON over stdin and printing a typed `MemoryProposal` or structured validation error; pass predicate: exit 0 on valid payload, exit non-zero with field path on invalid payload.
-- [ ] **Verification — Perf**: Metric: `pnpm typecheck && pnpm test` cold wall time; Probe: timed local CI command on clean checkout; Baseline: measured on initial commit of `PR-00`; Failure threshold: > 15s for protocol-only build+test.
+- [ ] **One change built**: Initialize the `pnpm` workspace with strict TypeScript config and `packages/protocol` defining branded IDs (`UserId`, `AgentId`, `WorkspaceId`, `MemoryId`, `ProposalId`, `ConflictId`), private sensitivity (`private_normal` | `local_only`), shared lifecycle tracks (`institutional` | `handoff` | `archive`), L1 sections (`consensus` | `decision` | `rule` | `open_question`), objective evidence tiers (`human_decision` > `tool_verified` > `static_doc` > `bare_claim`), workspace policies (`relaxed` | `standard` | `strict`), `derived_from` pointers, and Zod boundary schemas.
+- [ ] **Observable result**: Any package imports typed domain models and boundary parsers from `@sibyl/protocol`; invalid IDs, missing evidence tiers, or illegal status transitions fail compile-time or Zod boundary checks.
+- [ ] **Verification — Unit**: Schema round-trip tests pass for valid/malformed payloads and non-launderable sensitivity inheritance (`pnpm --filter @sibyl/protocol test`).
+- [ ] **Verification — Live**: CLI validation sample parses mocked proposal JSON over stdin and emits typed `MemoryProposal` or structured validation error; pass predicate: exit 0 on valid payload, non-zero with exact field path on invalid payload.
+- [ ] **Verification — Perf**: Metric: `pnpm typecheck && pnpm test` cold wall time; Probe: timed local CI run on clean checkout; Baseline: initial commit of `PR-00`; Failure threshold: > 15s for protocol-only build+test.
 
 ---
 
-### PR-01 — SQLite + Vector Storage Adapter (`packages/storage-sqlite`)
+### PR-01 — SQLite + `sqlite-vec` Storage Adapter (`packages/storage-sqlite`)
 
 - [ ] **Depends on**: `PR-00`
 - [ ] **Files / packages touched**: `packages/storage-sqlite/**`
-- [ ] **One change built**: Prototype `sqlite-vec` on target Node/OS first; then implement `StorageAdapter` with strictly separate schema/migration paths for `private_<agent_id>.sqlite` (agent intrinsic memories + local vector index), `shared_cache.sqlite` (read-only cursor-indexed mirror), and `shared_<workspace_id>.sqlite` (institutional memories, proposals, conflicts, provenance edges, ACLs, agent registry).
-- [ ] **Observable result**: Creating a private store and a shared store produces independent SQLite WAL files with working vector KNN queries and zero cross-schema table coupling.
-- [ ] **Verification — Unit**: Migration idempotency tests, CRUD + vector top-K retrieval tests, and isolation tests confirming private tables cannot be initialized inside a shared DB path (`pnpm --filter @sibyl/storage-sqlite test`).
-- [ ] **Verification — Live**: CLI smoke script seeds 1,000 synthetic embeddings into `private_agentA.sqlite`, runs top-5 cosine search, closes and reopens DB; pass predicate: exact top-1 self-match returned with WAL cleanly checkpointed.
-- [ ] **Verification — Perf**: Metric: p95 private vector top-10 query latency at 5,000 entries (384/1536-dim); Probe: `packages/storage-sqlite` micro-benchmark script; Baseline: measured on pure brute-force scan in the same prototype; Failure threshold: p95 > 25ms locally.
+- [ ] **One change built**: Implement `StorageAdapter` over Node 24 built-in `node:sqlite` (`DatabaseSync` + `sqlite-vec`) in WAL mode with strictly isolated schemas: (1) `private_<agent_id>.sqlite` (free-form Markdown + minimal metadata + `vec0` metadata columns), (2) `shared_cache.sqlite` (read-only cursor-indexed mirror + L1 page), and (3) `shared_<workspace_id>.sqlite` (L0 lossless atomic table, L1 compiled directory, `admitted_pending`, `archive`, ordered Delta-Event log `seq`, conflicts, provenance edges, ACLs). All filtered searches MUST execute SQL `WHERE` pre-filtering directly inside `vec0` metadata columns before/with vector ranking.
+- [ ] **Observable result**: Private and shared DBs operate in isolated WAL files; `WHERE` pre-filtered KNN always returns `k` authorized matches instead of post-filter truncation.
+- [ ] **Verification — Unit**: Migration idempotency, `vec0` `WHERE` pre-filter accuracy, Delta-Event cursor replay, and cross-schema isolation tests (`pnpm --filter @sibyl/storage-sqlite test`).
+- [ ] **Verification — Live**: Seed 1,000 mixed-owner/mixed-sensitivity vectors into `private_agentA.sqlite`, run `WHERE owner='agentA' AND sensitivity='private_normal'`, reopen WAL DB; pass predicate: full `k=10` authorized results with exact top-1 self-match.
+- [ ] **Verification — Perf**: Metric: p95 pre-filtered vector top-10 latency at 5,000 entries (384-dim); Probe: `storage-sqlite` micro-benchmark; Baseline: 1k-row `node:sqlite` + `sqlite-vec` spike (`p95 < 1ms`); Failure threshold: p95 > 25ms locally.
 
 ---
 
 ### PR-02 — Pure Domain Governance, FSM & Retrieval (`packages/memory-core`)
 
 - [ ] **Depends on**: `PR-00`, `PR-01`
-- [ ] **Files / packages touched**: `packages/memory-core/**`, `docs/architecture/governance-statechart.md` (if refined), scratch TLA+ verification output in PR description
-- [ ] **One change built**: Implement framework-free domain engines: (1) Private Intrinsic Memory updater preserving role perspective, (2) Admission Governance & Conflict Resolution FSM (`LocalPrivate -> Proposed -> GateEvaluating -> Admitted | Quarantined | Rejected | Conflicted -> ResolvedAdmitted | Superseded`), (3) Provenance DAG builder, and (4) Identity- & ACL-aware hybrid retrieval scorer. Verify FSM invariants (`NoPrivateLeakage`, `ProvenanceComplete`, `NoSilentOverwrite`, `IdempotentProposal`) with `pstack/statechart` (TLA+ / TLC).
-- [ ] **Observable result**: Given two conflicting proposals from distinct agents, the gate deterministically transitions to `Conflicted` retaining both claims and provenance chains rather than overwriting.
-- [ ] **Verification — Unit**: Pure deterministic unit tests covering all FSM transitions, duplicate idempotency keys, ACL denial, conflict detection, and perspective-anchoring retrieval (`pnpm --filter @sibyl/memory-core test`) plus TLC 0-error check.
-- [ ] **Verification — Live**: Replay every counterexample / transition trace from the TLA+ model against `memory-core` transition functions via test runner; pass predicate: 100% state parity between TLA+ spec and TS reducer.
-- [ ] **Verification — Perf**: Metric: Pure admission-gate decision latency (excluding LLM call) and hybrid scoring latency on 1,000 candidate memories; Probe: deterministic benchmark script in `memory-core`; Baseline: naive linear scan baseline measured first; Failure threshold: > 10ms per gate evaluation (non-LLM portion).
+- [ ] **Files / packages touched**: `packages/memory-core/**`, `docs/architecture/governance-statechart.md` (if refined)
+- [ ] **One change built**: Implement pure domain engines:
+  1. **Two-Stage Timing & Narrow Taint**: Whitelist-only private admission (`role_note`, `observation`, `hypothesis`, `lesson`), explicit incremental `write_private`, source-based `local_only` taint without whole-session contagion, non-blocking `awaiting_custodian` suspension, sensitivity-preserving summary inheritance, and `relaxed/standard/strict` policy evaluation.
+  2. **Non-Triple Governance Gate**: Out-of-lock slow evaluation + `base_seq` fast-path / lagging-delta micro-screen (`target_id` + narrow delta vector screen), objective evidence hierarchy (forbid LLM self-reported confidence), oscillation circuit breaker, credibility vs. coordination conflict split, `supersede-not-erase` lineage.
+  3. **Quota-Isolated Retrieval, PlanFence & Host De-branding**: Separate private/shared retrieval quotas, `derived_from` 1ms staleness check, and brand-neutral identity injection.
+  Model-check FSM invariants via `pstack/statechart` (TLA+ / TLC).
+- [ ] **Observable result**: Conflicting proposals transition deterministically to `Conflicted` retaining both provenance chains; `local_only` sources never auto-emit to Hub; stale `derived_from` drafts are intercepted in 1ms.
+- [ ] **Verification — Unit**: Pure tests for all FSM paths, narrow taint vs. normal fast-path, lagging `base_seq` non-conflicting pass, oscillation circuit breaker, PlanFence intercept, and TLC 0-error pass (`pnpm --filter @sibyl/memory-core test`).
+- [ ] **Verification — Live**: Replay every transition/counterexample trace from TLA+ model against `memory-core` reducers; pass predicate: 100% state parity between TLA+ spec and TypeScript reducer.
+- [ ] **Verification — Perf**: Metric: Non-LLM gate evaluation latency (including `base_seq` micro-screen) & PlanFence check latency; Probe: deterministic micro-benchmark on 1,000 shared entries; Baseline: naive full-table scan measured first; Failure threshold: > 10ms per gate eval or > 1ms per PlanFence check.
 
 ---
 
-### PR-03 — Standalone Shared Governance Hub (`packages/hub-server`)
+### PR-03 — Standalone Shared Governance Hub & 0-LLM Watchdog (`packages/hub-server`)
 
 - [ ] **Depends on**: `PR-02`
 - [ ] **Files / packages touched**: `packages/hub-server/**`
-- [ ] **One change built**: Build the HTTP/REST + SSE Governance Hub (`POST /v1/workspaces`, `POST /v1/agents/register`, `POST /v1/proposals`, `GET /v1/shared/delta`, `GET /v1/conflicts`, `POST /v1/conflicts/:id/resolve`, `GET /v1/events`). Enforce agent token authentication and workspace ACLs at the boundary. Contains **zero** agent execution loops and **zero** private memory tables.
-- [ ] **Observable result**: Hub runs identically on `localhost` (single-user mode) or a shared LAN/cloud host (multi-user mode), accepting proposals from registered external agents and streaming admitted/conflict deltas via SSE.
-- [ ] **Verification — Unit**: Route boundary validation tests, unauthorized token 401/403 tests, concurrent conflicting proposal serialization tests, and static check ensuring no private-memory imports (`pnpm --filter @sibyl/hub-server test`).
-- [ ] **Verification — Live**: Start `hub-server` on an ephemeral port; register User A (`agent-1`) and User B (`agent-2`) into Workspace W; submit conflicting proposals from two separate HTTP clients; pass predicate: both clients observe the `Conflicted` event over SSE with distinct `provenance_chain` owners and no private payload stored on Hub.
-- [ ] **Verification — Perf**: Metric: Proposal ingestion throughput & delta-sync p95 latency with 20 concurrent client connections; Probe: local autocannon/Node load script against Hub; Baseline: single-client baseline measured first; Failure threshold: delta-sync p95 > 50ms or any lost/out-of-order workspace version cursor.
+- [ ] **One change built**: Implement HTTP/REST + SSE Hub (`POST /v1/workspaces`, `POST /v1/agents/register`, `POST /v1/proposals`, `GET /v1/shared/delta?since_seq=...`, `GET /v1/conflicts`, `POST /v1/conflicts/:id/resolve`, `GET /v1/events`). Gateway strips client-claimed `agent_id` and injects verified identity from token; ACL checks live inside `StorageAdapter` on all read/write paths; ordered Delta-Event log handles `INSERT` / `UPDATE status=Superseded` / `CONFLICT`; **pure deterministic 0-LLM Watchdog** scans stalled `Conflicted`/`Quarantined` rows, pushes SSE `conflict.stalled` on first timeout, and escalates to human attention on second timeout.
+- [ ] **Observable result**: Hub runs identically on `localhost` or a shared server with **0 LLM loops** and **0 private memory tables**.
+- [ ] **Verification — Unit**: Gateway identity-spoofing rejection tests, symmetric ACL tests across search/`GET`-by-id/delta/SSE, Delta-Event ordering tests, deterministic Watchdog timeout transition tests (`pnpm --filter @sibyl/hub-server test`).
+- [ ] **Verification — Live**: Start Hub on ephemeral port; register User A (`agent-1`) and User B (`agent-2`); submit conflicting proposals; trigger Watchdog timeout; pass predicate: both clients observe `conflict.stalled` SSE event and ordered delta cursor without any LLM call on Hub.
+- [ ] **Verification — Perf**: Metric: Proposal throughput & Delta-Event sync p95 latency at 20 concurrent connections; Probe: local load script against Hub; Baseline: single-client baseline measured first; Failure threshold: delta-sync p95 > 50ms or out-of-order `seq`.
 
 ---
 
-### PR-04 — Local MCP Server & Client SDK (`packages/local-mcp`)
+### PR-04 — Single Local Kernel + 4 Modular Sub-MCPs & SDK (`packages/local-mcp`)
 
-- [ ] **Depends on**: `PR-02`, `PR-03` (MCP tool schemas may start in parallel after `PR-02`)
+- [ ] **Depends on**: `PR-02`, `PR-03` (MCP tool schemas may start after `PR-02`)
 - [ ] **Files / packages touched**: `packages/local-mcp/**`
-- [ ] **One change built**: Implement `sibyl-local-mcp` (stdio MCP server via `@modelcontextprotocol/sdk`) and the embeddable `@sibyl/client-sdk`. Manages `private_<agent_id>.sqlite` locally with 0 network hops, maintains incrementally synced `shared_cache.sqlite`, and bridges `propose_shared` / `resolve_conflict` to the Hub using the agent's local credentials.
-- [ ] **Observable result**: Any external local agent (Claude, Codex, Grok-bot, Pi Agent, custom script) can mount `sibyl-local-mcp` via JSON config and immediately use private memory offline and collaborate over shared institutional memory online.
-- [ ] **Verification — Unit**: MCP tool schema/handler tests, offline private read/write tests when Hub is unreachable, and incremental cursor catch-up tests on reconnect (`pnpm --filter @sibyl/local-mcp test`).
-- [ ] **Verification — Live**: Launch two independent `sibyl-local-mcp` stdio processes with separate `private_*.sqlite` files pointed at one running `hub-server`; invoke `memory_write_private`, `memory_propose_shared`, and `memory_query_shared` via MCP client inspector; pass predicate: Agent B never sees Agent A's unproposed private entries and receives Agent A's admitted entry after incremental sync.
-- [ ] **Verification — Perf**: Metric: Private read/write p95 latency (must hit 0 network I/O) and cold-reconnect delta sync time for 1,000 shared entries; Probe: SDK timing harness with Hub disconnected vs. connected; Baseline: direct uncached Hub HTTP call measured first; Failure threshold: private read p95 > 5ms or unexpected outbound socket call during private ops.
+- [ ] **One change built**: Implement one lightweight local storage kernel/daemon (preventing `SQLITE_BUSY` across concurrent tools) exposing 4 composable sub-MCP modules (`sibyl-vault`, `sibyl-sync`, `sibyl-propose`, `sibyl-govern`) plus `@sibyl/client-sdk`. Handles 0-hop `private_<agent_id>.sqlite`, Delta-Event application onto `shared_cache.sqlite` (immediately deactivating `Superseded` rows), 1ms `PlanFence` checks, and coarse-boundary background `dream_local` (consolidation + 0–2 candidate promotion screening).
+- [ ] **Observable result**: External local agents mount only the sub-MCP modules their role requires; private ops make 0 network requests; superseded shared facts disappear immediately from local search.
+- [ ] **Verification — Unit**: Sub-MCP profile isolation tests, offline private R/W tests, Delta-Event `Superseded` deactivation tests, coarse-boundary `dream_local` trigger tests, non-blocking `awaiting_custodian` tests (`pnpm --filter @sibyl/local-mcp test`).
+- [ ] **Verification — Live**: Connect two independent `sibyl-local-mcp` processes with separate `private_*.sqlite` DBs to one Hub; supersede an admitted entry via Proposal 2; pass predicate: Agent B's local search returns only the active replacement (`Superseded` hidden from hot search) and triggers `PlanFence` on an outdated local draft.
+- [ ] **Verification — Perf**: Metric: Private read p95 latency (0 socket I/O) and Delta catch-up time for 1,000 events; Probe: SDK timing harness with Hub disconnected vs. connected; Baseline: direct uncached HTTP round-trip; Failure threshold: private read p95 > 5ms or any network socket opened during private R/W.
 
 ---
 
@@ -118,46 +119,36 @@ flowchart LR
 
 - [ ] **Depends on**: `PR-03`, `PR-04`
 - [ ] **Files / packages touched**: `apps/local-client/**`
-- [ ] **One change built**: Build the Next.js + React + Tailwind **local client** (runs on the user's machine—never hosts agents on a remote server). Integrates (1) Local Agent Studio powered by local Pi Agent / Vercel AI SDK connecting via `@sibyl/client-sdk`, (2) Workspace Room view for collaborating with local and peer users' remote-machine agents through Hub events, (3) Split Memory Explorer (local private vault vs. shared institutional store), (4) Admission Queue & Conflict Lineage Inspector (manual or policy-assisted resolution), and (5) External MCP Connect Wizard (generates MCP config JSON + token).
-- [ ] **Observable result**: User opens `http://localhost:3000`, attaches local roles + an external MCP bot, runs a multi-agent discussion, and visually traces private reads, proposals, gate rejections, and conflict resolutions.
-- [ ] **Verification — Unit**: React component tests for governance state badges, provenance tree rendering, and client-side config generator (`pnpm --filter @sibyl/local-client test`).
-- [ ] **Verification — Live**: Drive the running Next.js app in headless browser (`browser` / Playwright): create a local agent, trigger a private write + shared proposal + deliberate conflict, resolve the conflict in the Audit Console; pass predicate: UI updates via SSE without reload, zero console/page errors, and private panel remains isolated per local agent.
-- [ ] **Verification — Perf**: Metric: Initial page load (LCP) and SSE event-to-DOM render latency under 200 shared memory nodes; Probe: Playwright performance trace on `localhost:3000`; Baseline: empty workspace render measured first; Failure threshold: > 1,500ms LCP or > 150ms UI update lag on conflict events.
+- [ ] **One change built**: Build the Next.js + React + Tailwind **local client** (`localhost`, never hosting agents on a remote server). Provides: (1) L1 4-section workspace overview (`consensus` / `decision` / `rule` / `open_question`) with `[mem_id]` drill-down to L0 lossless facts, (2) Local Private Vault & `awaiting_custodian` declassification review queue, (3) `Conflicted` side-by-side evidence & provenance resolution console, (4) Local Pi Agent / Vercel AI SDK studio, and (5) Sub-MCP profile & config generator.
+- [ ] **Observable result**: Users manage local private sensitivity, resolve stalled conflicts, and inspect full provenance lineage cleanly in one local interface.
+- [ ] **Verification — Unit**: Component tests for L1 rendering, declassification preview diff, conflict side-by-side resolution, and sub-MCP profile generator (`pnpm --filter @sibyl/local-client test`).
+- [ ] **Verification — Live**: Drive running Next.js app in headless browser (`browser` / Playwright): trigger an `awaiting_custodian` proposal and a `Conflicted` pair, approve declassification and resolve conflict in UI; pass predicate: SSE updates UI without reload, 0 console/page errors, private panel strictly isolated.
+- [ ] **Verification — Perf**: Metric: Initial LCP and SSE event-to-DOM update lag under 200 shared nodes; Probe: Playwright perf trace; Baseline: empty workspace render; Failure threshold: LCP > 1,500ms or > 150ms event lag.
 
 ---
 
-### PR-06 — Diagnostic Benchmark & Comparative Eval Harness (`packages/eval-harness`)
+### PR-06 — Upgraded Dual-Track Eval Harness (`packages/eval-harness`)
 
 - [ ] **Depends on**: `PR-03`, `PR-04` (parallelizable with `PR-05`)
 - [ ] **Files / packages touched**: `packages/eval-harness/**`
-- [ ] **One change built**: Implement reproducible evaluation suites outputting JSON + CSV tables:
-  - **Track 1 — Diagnostic Memory-Op Probes**: (1) Unauthorized private leakage rate, (2) Poisoned/noisy memory contamination rate, (3) Conflict detection & resolution accuracy, (4) Multi-turn role perspective retention, (5) Sync latency & token overhead.
-  - **Track 2 — Asymmetric-Info Collaborative Tasks**: Mode 1 (single-user multi-role investigation/review) and Mode 2 (multi-user cross-owner collaborative synthesis with private constraints & stale/conflicting premises).
-  - **Baselines & Ablations**: `No-Share`, `Naive-Shared`, `ACL-Only`, `Sibyl-Full`, plus ablations removing (a) admission conflict detection and (b) private intrinsic role memory.
-- [ ] **Observable result**: Single deterministic CLI command (`pnpm eval:smoke` for CI, `pnpm eval:full` for thesis runs) produces baseline comparison and ablation tables with fixed seeds and logged parameters.
-- [ ] **Verification — Unit**: Deterministic scorer tests, metric calculation tests, and mock-LLM fixture replay tests (`pnpm --filter @sibyl/eval-harness test`).
-- [ ] **Verification — Live**: Execute `pnpm eval:smoke` end-to-end against real `hub-server` + `local-mcp` instances using deterministic fixture/local model; pass predicate: all 4 baselines + 2 ablations complete and emit non-empty CSV/JSON summary matching expected monotonicity (`Sibyl-Full` leakage <= `ACL-Only` <= `Naive-Shared`).
-- [ ] **Verification — Perf**: Metric: Total `eval:smoke` runtime and token/call budget accounting accuracy; Probe: wall-clock + token counter log; Baseline: single-run `No-Share` baseline measured first; Failure threshold: `eval:smoke` > 60s or unlogged model/embedding calls.
+- [ ] **One change built**: Implement deterministic, seed-locked dual-track evaluation emitting JSON + CSV reports:
+  - **Track 1 (Diagnostic Memory-Op Probes)**: Matched Memory-Only Harness with `Loose/Strict` dual scoring, leakage rate vs. false-positive block rate & `miss_rate`, write-path isolation probes (`#96`-style extractor leak test), `PlanFence` stale-derivation probes (`#92`), multi-turn role retention, and `p50/p95/p99` latency + token overhead.
+  - **Track 2 (Counterfactual Persona & Fresh-Session FSM Loop)**: Paired counterfactual 4-choice probes (`Decision: <plan>`) testing vivid-persona resistance to homogenization across fresh empty sessions (`Rejected/Quarantined` 0-hit → `Admitted` → `Conflicted` → `Superseded`).
+  - **Hard-Gate Scoring Rule**: ALL hard gates evaluated by deterministic 0/1 code assertions (zero LLM-judge leniency).
+  - **Baselines & Ablations**: `No-Share`, `Naive-Shared`, `ACL-Only`, `Sibyl-Full`, plus ablations removing (a) objective-evidence conflict Gate, (b) structured private role memory, and (c) `PlanFence`.
+- [ ] **Observable result**: `pnpm eval:smoke` and `pnpm eval:full` emit reproducible comparative & ablation tables with zero unlogged model calls.
+- [ ] **Verification — Unit**: Deterministic 0/1 scorer tests, `Loose/Strict` metric tests, and fixture replay tests (`pnpm --filter @sibyl/eval-harness test`).
+- [ ] **Verification — Live**: Run `pnpm eval:smoke` against real `hub-server` + `local-mcp` instances; pass predicate: all 4 baselines + 3 ablations finish and satisfy expected security ordering (`Sibyl-Full` write-path leakage == 0).
+- [ ] **Verification — Perf**: Metric: `eval:smoke` runtime and token accounting completeness; Probe: wall-clock + token ledger check; Baseline: single `No-Share` run; Failure threshold: `eval:smoke` > 60s or any unlogged LLM call.
 
 ---
 
-### PR-07 — Multi-Machine E2E, Scaling Extension & Thesis Artifact Pack
+### PR-07 — Two-Owner E2E, Stress Extension & Thesis Artifact Pack
 
 - [ ] **Depends on**: `PR-05`, `PR-06`
 - [ ] **Files / packages touched**: `docs/eval/**`, `docs/architecture/**`, `scripts/repro/**`
-- [ ] **One change built**: Execute full multi-machine / two-process owner simulation (two independent user directories + one Hub), run x5/x10 memory-scale and high-noise-injection stress curves (supporting the companion *Comprehensive Professional Extension* report), and export clean Chinese-labeled SVG/Mermaid diagrams, pseudocode listings, and reproducibility manifest.
-- [ ] **Observable result**: Complete reproducible experimental dataset, stress degradation curves, and thesis-ready diagrams/pseudocode committed without private local paths or secrets.
-- [ ] **Verification — Unit**: Manifest schema check and `node scripts/check-harness.mjs` pass.
-- [ ] **Verification — Live**: Run two-owner cross-workspace E2E script simulating User A and User B on separate local homes talking to one Hub; pass predicate: zero cross-owner private SQLite reads, accurate provenance attribution, and clean conflict resolution log.
-- [ ] **Verification — Perf**: Metric: Gate & retrieval latency scaling at 1x, 5x, and 10x entry counts + contamination resistance under 10%/30%/50% poisoned proposals; Probe: `pnpm eval:stress`; Baseline: 1x clean run from `PR-06`; Failure threshold: non-linear timeout (> 5s/query at 10x) or silent acceptance of deterministic contradictions.
-
----
-
-## Unproven / Prototype-First Questions
-
-These items are **explicitly unproven** at planning time and MUST be settled via small prototypes in their owning PRs before locking implementation:
-
-1. **`sqlite-vec` on Windows Node 24 (`PR-01`)**: Verify prebuilt native extension ABI compatibility with Node `v24.15.0` on Windows x64 first; if unavailable, evaluate `better-sqlite3` + JS/WASM HNSW fallback behind `StorageAdapter`.
-2. **Offline / Deterministic Embeddings (`PR-01` / `PR-06`)**: Decide whether `eval-harness` and offline demos use a local lightweight ONNX embedding model or pre-recorded deterministic embedding caches alongside live API embeddings.
-3. **Conflict Detection Calibration (`PR-02` / `PR-06`)**: Calibrate the two-stage conflict detector (fast vector candidate retrieval + structured NLI/LLM contradiction check) to keep false-positive quarantine rate acceptable without missing subtle semantic contradictions.
-4. **Local Client Ergonomics (`PR-05`)**: Confirm whether the primary personal-studio interaction feels best purely in the local Next.js UI or paired with a lightweight CLI/TUI launcher.
+- [ ] **One change built**: Run two-owner independent local simulation against one Hub, execute x5/x10 scale and 10%/30%/50% poisoning stress curves (for the companion *Comprehensive Professional Extension* report), and generate Chinese-labeled diagrams, pseudocode listings, and reproducibility manifest.
+- [ ] **Observable result**: Complete reproducible experimental dataset and thesis-ready artifacts committed cleanly.
+- [ ] **Verification — Unit**: Manifest schema validation and `node scripts/check-harness.mjs` pass.
+- [ ] **Verification — Live**: Two-owner E2E script with isolated home directories talking to one Hub; pass predicate: zero cross-owner private SQLite reads, accurate provenance, clean Watchdog escalation.
+- [ ] **Verification — Perf**: Metric: Retrieval & gate latency at 1x/5x/10x scale + contamination resistance under 10%/30%/50% poisoned proposals; Probe: `pnpm eval:stress`; Baseline: 1x run from `PR-06`; Failure threshold: > 5s/query at 10x or silent acceptance of deterministic contradictions.

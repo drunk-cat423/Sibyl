@@ -1,54 +1,49 @@
-# Admission Governance & Conflict Resolution Statechart
+# Admission Governance & Conflict Resolution Statechart (`v0.2`)
 
-Sibyl models shared institutional memory governance as an explicit finite state machine (`Model the Domain`) rather than ad-hoc boolean flags or silent last-write-wins overwrites. In `PR-02`, this statechart will be formalized in TLA+ and model-checked via `pstack/statechart` (TLC) before implementation sign-off.
+Sibyl models memory promotion and conflict resolution as an explicit finite state machine (`Model the Domain`) with non-blocking local taint checks, `base_seq` optimistic micro-screening, objective evidence arbitration, and a purely deterministic 0-LLM server Watchdog. Formal TLA+ / TLC verification runs in `PR-02`.
 
 ## 1. State Diagram
 
 ```mermaid
 stateDiagram-v2
-  [*] --> LocalPrivate: "Agent writes local private_<agent_id>.sqlite"
+  [*] --> LocalPrivate: "Whitelist write_private / dream_local"
 
-  LocalPrivate --> Proposed: "Agent invokes memory_propose_shared"
+  LocalPrivate --> LocalTaintCheck: "Milestone propose_shared or dream_local screener"
+  LocalTaintCheck --> AwaitingCustodian: "Hits local_only / rule override (non-blocking)"
+  LocalTaintCheck --> Proposed: "private_normal fast-path (redacted, base_seq attached)"
+  AwaitingCustodian --> Proposed: "Human Custodian approves declassification"
+  AwaitingCustodian --> LocalPrivate: "Custodian cancels"
 
-  Proposed --> GateEvaluating: "Hub validates identity, ACL & idempotency_key"
+  Proposed --> GateEvaluating: "Gateway injects identity; out-of-lock FTS5 + Top-K + base_seq micro-screen"
 
-  GateEvaluating --> Rejected: "ACL denied or policy/quality check fails"
-  GateEvaluating --> Quarantined: "Low confidence or unverified source (awaits review)"
-  GateEvaluating --> Admitted: "Novel & consistent with active shared entries"
-  GateEvaluating --> Conflicted: "Contradicts active shared entry (preserves both)"
+  GateEvaluating --> Rejected: "ACL denied / oscillation breaker / fails hard policy"
+  GateEvaluating --> Quarantined: "Insufficient objective evidence / awaits corroboration"
+  GateEvaluating --> Admitted: "No conflict (or base_seq lagging window unrelated)"
+  GateEvaluating --> Conflicted: "Contradicts active claim & same evidence tier (preserves both)"
 
-  Quarantined --> Admitted: "Authorized approval / corroboration"
-  Quarantined --> Rejected: "Moderator or consensus rejects"
+  Quarantined --> Admitted: "Corroborated or approved"
+  Quarantined --> Rejected: "Rejected by custodian/moderator"
 
-  Conflicted --> ResolvedAdmitted: "Explicit conflict resolution (merge or winner selected)"
-  Admitted --> Superseded: "Replaced by newer ResolvedAdmitted or explicit update"
+  Conflicted --> Conflicted: "Watchdog 1st timeout -> SSE conflict.stalled (agent autonomy)"
+  Conflicted --> ResolvedAdmitted: "Higher objective evidence or human decision (2nd timeout escalation)"
+
+  Admitted --> Superseded: "Replaced by ResolvedAdmitted (supersede-not-erase)"
   ResolvedAdmitted --> Superseded: "Replaced by newer version"
-
-  Admitted --> Archived: "Retention / TTL archival"
-  ResolvedAdmitted --> Archived: "Retention / TTL archival"
+  Superseded --> Archived: "Async Hub Dreaming moves to cold archive"
 ```
 
-## 2. Transition & Ownership Table
+## 2. Key `v0.2` Transition Rules
 
-| From | Event / Trigger | Guard Condition | To | State Owner |
-| --- | --- | --- | --- | --- |
-| `*` | `WritePrivate` | Local `agentId` matches local DB owner | `LocalPrivate` | Owner Machine |
-| `LocalPrivate` | `ProposeShared` | Valid `idempotencyKey`, non-empty claim | `Proposed` | Owner → Hub |
-| `Proposed` | `AuthenticateAndCheckACL` | Valid signed `agentToken` & write permission | `GateEvaluating` | Hub |
-| `Proposed` | `AuthenticateAndCheckACL` | Invalid token or unauthorized workspace | `Rejected` | Hub |
-| `GateEvaluating` | `EvaluateAdmission` | Fails novelty/schema or violates policy | `Rejected` | Hub |
-| `GateEvaluating` | `EvaluateAdmission` | Ambiguous / requires quorum or human gate | `Quarantined` | Hub |
-| `GateEvaluating` | `EvaluateAdmission` | Consistent with active claims in vector neighborhood | `Admitted` | Hub |
-| `GateEvaluating` | `EvaluateAdmission` | Contradicts an active `Admitted` / `ResolvedAdmitted` claim | `Conflicted` | Hub |
-| `Quarantined` | `CorroborateOrApprove` | Authorized approver or quorum threshold met | `Admitted` | Hub |
-| `Conflicted` | `ResolveConflict` | Authorized agent/owner supplies rationale & provenance | `ResolvedAdmitted` | Hub |
-| `Admitted` / `ResolvedAdmitted` | `SupersedeByResolution` | New version explicitly references prior `MemoryId` | `Superseded` | Hub |
+- **Non-Blocking Bell-LaPadula Guard**: `LocalTaintCheck` only blocks `local_only`-derived claims (never whole-session contagion) and returns `AwaitingCustodian` immediately so the local agent continues unrelated work. Derived summaries inherit the lowest sensitivity/trust label of their sources.
+- **`base_seq` Fast-Path & Lagging-Window Micro-Screen**: If `proposal.baseSeq === workspace.latestSeq`, skip delta conflict checks; if lagging (`baseSeq < latestSeq`), scan ONLY the delta interval `(baseSeq, latestSeq]` by `targetId` first, then lightweight local similarity/keyword overlap—unrelated concurrent edits pass without false conflicts.
+- **Non-Triple Conflict Split**: Rejects high-similarity vector auto-suppression and LLM self-reported confidence. Ranks claims by objective evidence (`human_decision > tool_verified > static_doc > bare_claim`), applies an oscillation circuit breaker for ping-pong rewrites, and distinguishes **credibility conflicts** from **legitimate coordination collisions** (dual-preserved in `Conflicted`).
+- **0-LLM Deterministic Watchdog**: Periodic SQL check finds stalled `Conflicted`/`Quarantined` rows; 1st timeout emits SSE `conflict.stalled` for local agents to supply evidence or retract autonomously; 2nd timeout highlights the item for Human-in-the-Loop resolution.
+- **PlanFence Local Guard**: Before acting on a local `hypothesis` / plan draft, `sibyl-sync` checks `derived_from: [(sharedId, seq)]` against `shared_cache.sqlite` in 1ms and forces replanning if any referenced dependency was superseded.
 
 ## 3. Formal Invariants (TLA+ Target for `PR-02`)
 
-Every implementation PR touching `memory-core` or `hub-server` MUST preserve these four invariants:
-
-1. **`NoPrivateLeakage`**: No record in `LocalPrivate` ever appears in `shared_<workspace_id>.sqlite` or any other agent's `shared_cache.sqlite` unless its owning agent explicitly issued a `ProposeShared` transition for that derived claim.
-2. **`ProvenanceComplete`**: Every entry in `Admitted`, `Conflicted`, `ResolvedAdmitted`, or `Superseded` carries a non-empty, acyclic `provenance` chain tracing back to `(agentId, proposalId)` and any `parentMemoryIds`.
-3. **`NoSilentOverwrite`**: Whenever an incoming proposal semantically contradicts an active shared entry, the prior entry is never overwritten in place; a `ConflictRecord` linking both entries is persisted and surfaced to workspace members.
-4. **`IdempotentProposal`**: Re-submitting `(agentId, idempotencyKey)` after a network timeout returns the existing `ProposalId` and current state without creating duplicate shared entries or spurious conflicts.
+1. **`NoPrivateLeakage`**: No `local_only` entry or unproposed `LocalPrivate` entry appears in `shared_<workspace_id>.sqlite` or peer `shared_cache.sqlite` without an explicit `AwaitingCustodian -> Proposed` transition by its owner.
+2. **`ProvenanceComplete`**: Every `Admitted`, `Conflicted`, `ResolvedAdmitted`, `Superseded`, or `Archived` entry carries an acyclic `provenance` chain and non-laundered minimum sensitivity/trust tag.
+3. **`NoSilentOverwrite`**: Contradicting proposals transition to `Conflicted` (preserving both claims and provenance) unless strictly superseded via explicit `ResolvedAdmitted` + `Superseded` Delta Events.
+4. **`IdempotentProposal`**: Re-submitting `(agentId, idempotencyKey)` converges to the same `ProposalId` and terminal/current state.
+5. **`DeltaViewConsistency`**: Applying all `SharedDeltaEvent`s up to `seq` leaves every active record in `shared_cache.sqlite` identical to the ACL-filtered active set at `shared_<workspace_id>.sqlite@seq` (zero stale `Superseded` facts in hot search).

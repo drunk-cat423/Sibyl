@@ -1,26 +1,23 @@
-# Architecture
+# Architecture (`v0.2`)
 
-Sibyl resolves the tension between **standalone reusable memory infrastructure** and a **complete multi-agent collaboration product** through a Local-First split architecture (**Topology 2**).
+Sibyl uses a Local-First split architecture (**Topology 2**) modeled after Git + GitHub Pull Requests.
 
-## Hard Invariant: Client-Only Agents
+## Hard Invariant: Client-Only Agents & 0-LLM Hub
 
-- Every agent runs exclusively on its owner's local machine.
-- Users can either mount Sibyl as a **standalone memory component** (`sibyl-local-mcp` or `@sibyl/client-sdk`) for external local agents (Claude, Codex, Grok-bot, Pi Agent, custom bots), or interact through Sibyl's **local client product** (`apps/local-client`).
-- The Shared Hub server (`packages/hub-server`) **never** executes LLM agent loops and **never** stores private agent memory.
+- Every agent executes strictly on its owner's machine via **4 composable sub-MCPs** (`sibyl-vault`, `sibyl-sync`, `sibyl-propose`, `sibyl-govern`) backed by **one shared local storage kernel** (preventing SQLite lock contention), or inside Sibyl's local Next.js client (`apps/local-client`).
+- `packages/hub-server` runs **0 LLM loops** and **0 private memory tables**.
 
-## Physical Storage Split (SQLite + `sqlite-vec`)
+## Physical Storage Split (`node:sqlite` + `sqlite-vec`)
 
-| Store | Physical Location | Owner | Network Cost | Purpose |
-| --- | --- | --- | --- | --- |
-| `private_<agent_id>.sqlite` | Owner machine | Single Agent | **0 hops** | Role-specific intrinsic memory, hypotheses, private notes |
-| `shared_cache.sqlite` | Owner machine | Local MCP proxy | Background / incremental | Read-only local mirror indexed by workspace version cursor |
-| `shared_<workspace_id>.sqlite` | Sibyl Shared Hub (`localhost` or server) | Workspace | On propose / resolve / sync | Admitted institutional claims, proposal queue, conflicts, provenance DAG, ACLs |
+| Store | Physical Location | Network Cost | Purpose |
+| --- | --- | --- | --- |
+| `private_<agent_id>.sqlite` | Owner machine | **0 hops** | Whitelisted `role_note`/`observation`/`hypothesis`/`lesson` + local `dream_local` |
+| `shared_cache.sqlite` | Owner machine | Background Delta | Read-only mirror updated by ordered Delta Events + L1 page + PlanFence |
+| `shared_<workspace_id>.sqlite` | Hub (`localhost` or server) | On propose / resolve / sync | 3 tracks (`institutional`/`handoff`/`archive`), L0 atomic facts, L1 index, Delta Log |
 
-## Unified Entity Model
+## Two Orthogonal Axes Inside the Shared Store
 
-`User (Owner) -> Agent (agent_id + role_manifest + private DB) -> Workspace (shared DB + governance policy)`
+- **3 Lifecycle Tracks** (govern gate depth & retention): `institutional` (full gate, dual-retained conflicts, compiled to L1), `handoff` (lightweight coordination progress with TTL), `archive` (cold read-only store for `Superseded`/`Rejected`).
+- **L1 Fixed 4-Section Index** (recomputed from active `institutional` items with `[mem_id]` pointers): `consensus`, `decision`, `rule`, `open_question` (exposes `Conflicted`/`Quarantined` without smoothing them over).
 
-- **Mode 1 — Single-User × Multi-Agent**: One user runs multiple specialized agents locally and points them at a `localhost` Hub. Primary challenges: role perspective drift, premature draft pollution, and multi-turn handoff fidelity.
-- **Mode 2 — Multi-User × Multi-Agent**: Multiple users each run local agents on their own machines connected to one shared Hub. Adds cross-owner privacy boundaries (ACL) and multi-party fact conflict resolution with provenance.
-
-For full TypeScript domain interfaces and Mermaid data-flow diagrams, see [`docs/architecture/overview.md`](../architecture/overview.md).
+See [`docs/architecture/overview.md`](../architecture/overview.md) for TypeScript interfaces and full timing rules.
